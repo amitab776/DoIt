@@ -1,0 +1,30 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.cache
+.vs/
+TestResults/
+publish/
+
+# Node / React
+Client/node_modules/
+Client/dist/
+Client/dev-dist/
+Client/.vite/
+*.tsbuildinfo
+*.local
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+appsettings.Development.json
+appsettings.Local.json
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+.idea/
+*.swp

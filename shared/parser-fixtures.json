@@ -1,0 +1,82 @@
+{
+  "fixedNowUtc": "2026-11-29T09:00:00Z",
+  "timeZone": "Asia/Kolkata",
+  "cases": [
+    {
+      "name": "Full natural language quick add",
+      "input": "Call mom tomorrow 6pm #Family @phone p2",
+      "expectedTitle": "Call mom",
+      "expectedPriority": 2,
+      "expectedProject": "Family",
+      "expectedLabels": ["phone"],
+      "expectedDueDate": "2026-11-30",
+      "expectedDueTime": "18:00"
+    },
+    {
+      "name": "Time only before current local time shifts to tomorrow",
+      "input": "Morning standup 9am #Work",
+      "expectedTitle": "Morning standup",
+      "expectedPriority": 4,
+      "expectedProject": "Work",
+      "expectedLabels": [],
+      "expectedDueDate": "2026-11-30",
+      "expectedDueTime": "09:00"
+    },
+    {
+      "name": "Time only after current local time stays today",
+      "input": "Evening walk 6:30pm @health p3",
+      "expectedTitle": "Evening walk",
+      "expectedPriority": 3,
+      "expectedProject": null,
+      "expectedLabels": ["health"],
+      "expectedDueDate": "2026-11-29",
+      "expectedDueTime": "18:30"
+    },
+    {
+      "name": "Plain thought with no tokens",
+      "input": "Buy notebook and pens",
+      "expectedTitle": "Buy notebook and pens",
+      "expectedPriority": 4,
+      "expectedProject": null,
+      "expectedLabels": [],
+      "expectedDueDate": null,
+      "expectedDueTime": null
+    },
+    {
+      "name": "Every 2 weeks on Monday and Wednesday",
+      "input": "Review budget every 2 weeks on mon, wed p1 #Finance",
+      "expectedTitle": "Review budget",
+      "expectedPriority": 1,
+      "expectedProject": "Finance",
+      "expectedLabels": [],
+      "expectedDueDate": "2026-11-30",
+      "expectedDueTime": null,
+      "expectedRecurrenceFrequency": "Weekly",
+      "expectedRecurrenceInterval": 2
+    },
+    {
+      "name": "Monthly on specific anchor day",
+      "input": "Pay rent every month on the 1st p1 #Finance",
+      "expectedTitle": "Pay rent",
+      "expectedPriority": 1,
+      "expectedProject": "Finance",
+      "expectedLabels": [],
+      "expectedDueDate": "2026-12-01",
+      "expectedDueTime": null,
+      "expectedRecurrenceFrequency": "Monthly",
+      "expectedRecurrenceInterval": 1
+    },
+    {
+      "name": "Last day of month",
+      "input": "Close monthly books every last day of month 21:00 #Work",
+      "expectedTitle": "Close monthly books",
+      "expectedPriority": 4,
+      "expectedProject": "Work",
+      "expectedLabels": [],
+      "expectedDueDate": "2026-11-30",
+      "expectedDueTime": "21:00",
+      "expectedRecurrenceFrequency": "Monthly",
+      "expectedRecurrenceInterval": 1
+    }
+  ]
+}
