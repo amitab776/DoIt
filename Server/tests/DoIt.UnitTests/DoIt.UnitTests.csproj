@@ -9,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\DoIt.Domain\DoIt.Domain.csproj" />
     <ProjectReference Include="..\..\src\DoIt.Application\DoIt.Application.csproj" />
+    <ProjectReference Include="..\..\src\DoIt.Infrastructure\DoIt.Infrastructure.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FluentAssertions" Version="6.12.2" />

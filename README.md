@@ -20,12 +20,12 @@ DoIt/
    ```bash
    docker compose up -d
    ```
-2. Run the .NET 8 API from Visual Studio (uses `launchSettings.json` on `http://localhost:50839` / `https://localhost:50838`) or via CLI:
+2. Run the .NET 8 API from Visual Studio (uses `launchSettings.json` on `http://localhost:5280` / `https://localhost:7280`) or via CLI:
    ```bash
    cd Server
    dotnet run --project src/DoIt.Api
    ```
-3. Run the React PWA (`http://localhost:5173`, proxying `/api/*` to `VITE_API_ORIGIN` or `http://localhost:50839` by default):
+3. Run the React PWA (`http://localhost:5173`, proxying `/api/*` to `VITE_API_ORIGIN` or `http://localhost:5280` by default):
    ```bash
    cd Client
    npm install
@@ -45,8 +45,8 @@ DoIt/
   npm run lint && npm test && npm run build
   ```
 
-## Free-Tier Deployment
+## Free-Tier Deployment (No GitHub App Required)
 
-1. **Database (Neon):** Create a free PostgreSQL 16 database and copy the connection string.
-2. **Backend (Render):** Deploy `Server/Dockerfile` as a Web Service (`ASPNETCORE_URLS=http://0.0.0.0:8080`, set `ConnectionStrings__Default` and `Jwt__SigningKey`).
-3. **Frontend + Same-Origin Proxy (Cloudflare Pages):** Connect `Client/` (`npm run build`, output `dist`) and set `API_ORIGIN` to your Render URL so `Client/functions/api/[[path]].ts` proxies `/api/*` on the same origin.
+1. **Database (Neon):** Create a free PostgreSQL 16 database and copy the `postgresql://...` connection string (the backend normalizes Neon URIs automatically).
+2. **Backend (Render):** Create a Docker Web Service using the public Git URL (or a prebuilt GHCR/Docker image) with Dockerfile Path `Server/Dockerfile`, Root Directory blank, Health Check `/api/v1/health/live`, and set `ConnectionStrings__Default` + `Jwt__SigningKey` as secrets.
+3. **Frontend + Same-Origin Proxy (Cloudflare Pages):** Deploy via Wrangler Direct Upload from `Client/` (`npm run build` then `npx wrangler pages deploy dist --project-name=doit`) and set `API_ORIGIN` to your Render URL so `Client/functions/api/[[path]].ts` proxies `/api/*` on the same origin.
