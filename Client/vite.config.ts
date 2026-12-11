@@ -4,7 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '');
-  const apiTarget = env.VITE_API_ORIGIN || 'http://localhost:50839';
+  const apiTarget = env.VITE_API_ORIGIN || 'http://localhost:5280';
 
   return {
     plugins: [
@@ -32,6 +32,7 @@ export default defineConfig(({ mode }) => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
           navigateFallback: '/index.html',
+          navigateFallbackDenylist: [/^\/api/],
         },
       }),
     ],

@@ -22,8 +22,8 @@ WORKDIR /app
 RUN apk add --no-cache icu-libs tzdata
 ENV DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false
 ENV DOTNET_GCHeapHardLimit=0x16000000
-ENV ASPNETCORE_URLS=http://0.0.0.0:8080
+ENV PORT=8080
 
 COPY --from=build /app/publish .
 EXPOSE 8080
-ENTRYPOINT ["dotnet", "DoIt.Api.dll"]
+ENTRYPOINT ["sh", "-c", "ASPNETCORE_URLS=http://0.0.0.0:${PORT:-8080} exec dotnet DoIt.Api.dll"]

@@ -16,8 +16,10 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(jwtOptions);
 
+        var normalizedConnectionString = PostgresConnectionStringHelper.Normalize(connectionString);
+
         services.AddDbContext<DoItDbContext>(options =>
-            options.UseNpgsql(connectionString, npgsql =>
+            options.UseNpgsql(normalizedConnectionString, npgsql =>
             {
                 npgsql.MigrationsAssembly(typeof(DoItDbContext).Assembly.FullName);
                 npgsql.EnableRetryOnFailure(maxRetryCount: 3, maxRetryDelay: TimeSpan.FromSeconds(5), errorCodesToAdd: null);
