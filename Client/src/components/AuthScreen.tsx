@@ -13,11 +13,13 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [displayName, setDisplayName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [wakingHint, setWakingHint] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setBusy(true);
+    const timer = setTimeout(() => setWakingHint(true), 2000);
     try {
       const auth =
         mode === 'login'
@@ -27,6 +29,8 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Unable to reach server.');
     } finally {
+      clearTimeout(timer);
+      setWakingHint(false);
       setBusy(false);
     }
   }
@@ -85,6 +89,12 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
         <button type="submit" className="btn-primary" disabled={busy}>
           {busy ? 'Working...' : mode === 'login' ? 'Sign In' : 'Create Account'}
         </button>
+
+        {wakingHint && (
+          <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)', textAlign: 'center' }}>
+            Waking free-tier server (cold start can take ~30s)...
+          </span>
+        )}
 
         <button
           type="button"

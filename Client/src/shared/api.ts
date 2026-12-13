@@ -12,6 +12,9 @@ import type {
   UserDto,
 } from './types';
 
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
+const apiUrl = (path: string) => `${API_BASE}${path}`;
+
 let accessToken: string | null = null;
 let refreshPromise: Promise<string | null> | null = null;
 let onWakeStateChange: ((waking: boolean) => void) | null = null;
@@ -44,7 +47,7 @@ async function refreshAccessToken(): Promise<string | null> {
   if (!refreshPromise) {
     refreshPromise = (async () => {
       try {
-        const res = await fetch('/api/v1/auth/refresh', {
+        const res = await fetch(apiUrl('/api/v1/auth/refresh'), {
           method: 'POST',
           credentials: 'include',
         });
@@ -79,7 +82,7 @@ async function request<T>(path: string, init: RequestInit = {}, retryOnAuth = tr
   const wakeTimer = setTimeout(() => onWakeStateChange?.(true), 900);
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await fetch(apiUrl(path), {
       ...init,
       headers,
       credentials: 'include',
@@ -115,7 +118,7 @@ async function request<T>(path: string, init: RequestInit = {}, retryOnAuth = tr
 }
 
 export const api = {
-  wakeHealth: () => fetch('/api/v1/health/ready').catch(() => undefined),
+  wakeHealth: () => fetch(apiUrl('/api/v1/health/ready')).catch(() => undefined),
 
   register: async (email: string, password: string, displayName: string) => {
     const data = await request<AuthResponse>('/api/v1/auth/register', {
@@ -136,8 +139,9 @@ export const api = {
   },
 
   tryRestoreSession: async (): Promise<AuthResponse | null> => {
+    const wakeTimer = setTimeout(() => onWakeStateChange?.(true), 900);
     try {
-      const res = await fetch('/api/v1/auth/refresh', {
+      const res = await fetch(apiUrl('/api/v1/auth/refresh'), {
         method: 'POST',
         credentials: 'include',
       });
@@ -147,6 +151,9 @@ export const api = {
       return data;
     } catch {
       return null;
+    } finally {
+      clearTimeout(wakeTimer);
+      onWakeStateChange?.(false);
     }
   },
 
