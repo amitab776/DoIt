@@ -62,6 +62,13 @@ export interface TodayViewResponse {
   localToday: string;
   overdue: TaskDto[];
   today: TaskDto[];
+  completedTodayCount: number;
+}
+
+export interface BulkRescheduleResponse {
+  tasks: TaskDto[];
+  undoActionId: string;
+  undoExpiresAtUtc: string;
 }
 
 export interface UpcomingDayGroup {

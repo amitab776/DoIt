@@ -21,6 +21,8 @@ internal sealed record TaskSnapshot(
     DateTimeOffset? CompletedAtUtc,
     DateTimeOffset? DeletedAtUtc);
 
+internal sealed record BulkTaskSnapshotItem(Guid TaskId, TaskSnapshot Snapshot);
+
 public sealed class TaskService(
     ITaskRepository tasks,
     IProjectRepository projects,
@@ -207,6 +209,91 @@ public sealed class TaskService(
         }, ct);
     }
 
+    public async Task<TaskDto> ReopenAsync(Guid userId, Guid taskId, CancellationToken ct = default)
+    {
+        var now = timeProvider.GetUtcNow();
+        return await unitOfWork.ExecuteInTransactionAsync(async token =>
+        {
+            var task = await tasks.GetByIdAsync(userId, taskId, token)
+                ?? throw new NotFoundException("Task not found.");
+            task.Reopen(now);
+            return await HydrateSingleAsync(userId, task, token);
+        }, ct);
+    }
+
+    public async Task<TaskMutationResponse> RescheduleAsync(
+        Guid userId,
+        Guid taskId,
+        string timeZoneId,
+        RescheduleTaskRequest request,
+        CancellationToken ct = default)
+    {
+        var tz = TimeZoneHelper.ResolveTimeZone(timeZoneId);
+        var now = timeProvider.GetUtcNow();
+
+        return await unitOfWork.ExecuteInTransactionAsync(async token =>
+        {
+            var task = await tasks.GetByIdAsync(userId, taskId, token)
+                ?? throw new NotFoundException("Task not found.");
+
+            var snapshot = CreateSnapshot(task);
+            var undo = new UndoAction(
+                Guid.NewGuid(),
+                userId,
+                task.Id,
+                "RescheduleTask",
+                JsonSerializer.Serialize(snapshot),
+                now,
+                now.Add(UndoTtl));
+
+            var effectiveTime = request.DueTime ?? (request.DueDate.HasValue ? task.DueTime : null);
+            task.Reschedule(request.DueDate, effectiveTime, tz.Id, now);
+            await undoActions.AddAsync(undo, token);
+
+            var dto = await HydrateSingleAsync(userId, task, token);
+            return new TaskMutationResponse(dto, undo.Id, undo.ExpiresAtUtc);
+        }, ct);
+    }
+
+    public async Task<BulkRescheduleResponse> BulkRescheduleAsync(
+        Guid userId,
+        string timeZoneId,
+        BulkRescheduleRequest request,
+        CancellationToken ct = default)
+    {
+        if (request.TaskIds.Count == 0)
+            throw new ValidationDomainException("At least one task ID is required.");
+
+        var tz = TimeZoneHelper.ResolveTimeZone(timeZoneId);
+        var now = timeProvider.GetUtcNow();
+
+        return await unitOfWork.ExecuteInTransactionAsync(async token =>
+        {
+            var items = await tasks.GetByIdsAsync(userId, request.TaskIds, token);
+            if (items.Count == 0)
+                throw new NotFoundException("No matching tasks found.");
+
+            var snapshots = items.Select(t => new BulkTaskSnapshotItem(t.Id, CreateSnapshot(t))).ToList();
+            var undo = new UndoAction(
+                Guid.NewGuid(),
+                userId,
+                Guid.Empty,
+                "BulkReschedule",
+                JsonSerializer.Serialize(snapshots),
+                now,
+                now.Add(UndoTtl));
+
+            foreach (var task in items)
+            {
+                task.Reschedule(request.NewDueDate, task.DueTime, tz.Id, now);
+            }
+
+            await undoActions.AddAsync(undo, token);
+            var dtos = await HydrateManyAsync(userId, items, token);
+            return new BulkRescheduleResponse(dtos, undo.Id, undo.ExpiresAtUtc);
+        }, ct);
+    }
+
     public async Task<TaskDto> UndoAsync(Guid userId, Guid actionId, CancellationToken ct = default)
     {
         var now = timeProvider.GetUtcNow();
@@ -219,22 +306,33 @@ public sealed class TaskService(
             if (!action.CanRevert(now))
                 throw new ValidationDomainException("This undo action has expired or was already reverted.");
 
+            if (action.ActionType == "BulkReschedule")
+            {
+                var bulkSnapshots = JsonSerializer.Deserialize<List<BulkTaskSnapshotItem>>(action.SnapshotPayload)
+                    ?? throw new ValidationDomainException("Corrupt undo payload.");
+                var bulkTasks = await tasks.GetByIdsAsync(userId, bulkSnapshots.Select(s => s.TaskId), token);
+                var byId = bulkTasks.ToDictionary(t => t.Id);
+
+                foreach (var item in bulkSnapshots)
+                {
+                    if (byId.TryGetValue(item.TaskId, out var t))
+                    {
+                        RestoreFromSnapshot(t, item.Snapshot, now);
+                    }
+                }
+
+                action.MarkReverted(now);
+                var restored = await HydrateManyAsync(userId, bulkTasks, token);
+                return restored.FirstOrDefault() ?? throw new NotFoundException("No target tasks remain.");
+            }
+
             var task = await tasks.GetByIdIncludingDeletedAsync(userId, action.TaskId, token)
                 ?? throw new NotFoundException("Target task no longer exists.");
 
             var snapshot = JsonSerializer.Deserialize<TaskSnapshot>(action.SnapshotPayload)
                 ?? throw new ValidationDomainException("Corrupt undo payload.");
 
-            task.Restore(
-                snapshot.Status,
-                snapshot.DueDate,
-                snapshot.DueTime,
-                snapshot.TimeZoneId,
-                snapshot.DueAtUtc,
-                snapshot.RecurrenceRule,
-                snapshot.CompletedAtUtc,
-                snapshot.DeletedAtUtc,
-                now);
+            RestoreFromSnapshot(task, snapshot, now);
 
             action.MarkReverted(now);
             return await HydrateSingleAsync(userId, task, token);
@@ -245,14 +343,23 @@ public sealed class TaskService(
     {
         var tz = TimeZoneHelper.ResolveTimeZone(timeZoneId);
         var localToday = TimeZoneHelper.GetLocalToday(timeProvider, tz);
+        var localDayStartUtc = TimeZoneHelper.ToUtcInstant(localToday, TimeOnly.MinValue, tz);
 
         var active = await tasks.GetActiveByUserAsync(userId, ct);
         var hydrated = await HydrateManyAsync(userId, active, ct);
+        var completedTodayCount = await tasks.CountCompletedSinceAsync(userId, localDayStartUtc, ct);
 
         var overdue = SortTasks(hydrated.Where(t => t.DueDate.HasValue && t.DueDate.Value < localToday));
         var today = SortTasks(hydrated.Where(t => t.DueDate.HasValue && t.DueDate.Value == localToday));
 
-        return new TodayViewResponse(localToday, overdue, today);
+        return new TodayViewResponse(localToday, overdue, today, completedTodayCount);
+    }
+
+    public async Task<IReadOnlyList<TaskDto>> GetCompletedAsync(Guid userId, int limit = 50, CancellationToken ct = default)
+    {
+        var clamped = Math.Clamp(limit, 1, 200);
+        var completed = await tasks.GetCompletedAsync(userId, clamped, ct);
+        return await HydrateManyAsync(userId, completed, ct);
     }
 
     public async Task<UpcomingViewResponse> GetUpcomingAsync(Guid userId, string timeZoneId, int days = 14, CancellationToken ct = default)
@@ -393,6 +500,18 @@ public sealed class TaskService(
             task.RecurrenceRule,
             task.CompletedAtUtc,
             task.DeletedAtUtc);
+
+    private static void RestoreFromSnapshot(TaskItem task, TaskSnapshot snapshot, DateTimeOffset nowUtc) =>
+        task.Restore(
+            snapshot.Status,
+            snapshot.DueDate,
+            snapshot.DueTime,
+            snapshot.TimeZoneId,
+            snapshot.DueAtUtc,
+            snapshot.RecurrenceRule,
+            snapshot.CompletedAtUtc,
+            snapshot.DeletedAtUtc,
+            nowUtc);
 
     private static TaskDto MapTask(TaskItem task, Project project, IReadOnlyList<Label> taskLabels) =>
         new(

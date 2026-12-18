@@ -39,14 +39,14 @@ export function QuickAddBar({ onSubmit, inputRef }: QuickAddBarProps) {
   return (
     <form className="quick-add-card" onSubmit={handleSubmit}>
       <div className="quick-add-row">
-        <Plus size={18} style={{ color: 'var(--accent)', flexShrink: 0 }} />
+        <Plus size={16} style={{ color: 'var(--accent)', flexShrink: 0 }} />
         <input
           ref={activeRef}
           className="quick-add-input"
           type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Add task... e.g. Call mom tomorrow 6pm #Family @phone p2"
+          placeholder="Capture a task... e.g. Call mom tomorrow 6pm #Family @phone p2"
           aria-label="Quick add task"
         />
         <button
@@ -58,18 +58,18 @@ export function QuickAddBar({ onSubmit, inputRef }: QuickAddBarProps) {
           Note
         </button>
         <button type="submit" className="btn-primary" disabled={!text.trim() || submitting}>
-          Add
+          Add task
         </button>
       </div>
 
       {showNote && (
         <input
           className="quick-add-input"
-          style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)', fontSize: '0.88rem' }}
+          style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)', fontSize: '0.84rem' }}
           type="text"
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          placeholder="Optional note..."
+          placeholder="Optional note or link..."
         />
       )}
 

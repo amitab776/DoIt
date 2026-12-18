@@ -148,7 +148,28 @@ public sealed class TaskLifecycleIntegrationTests(DoItWebAppFactory factory) : I
         var restored = await undoResp.Content.ReadFromJsonAsync<TaskDto>(JsonOptions);
         restored!.Status.Should().Be(TaskItemStatus.Active);
 
-        // 4. Delete and Undo
+        // 4. Reschedule and Undo
+        var reschedResp = await client.PostAsJsonAsync($"/api/v1/tasks/{created.Id}/reschedule",
+            new RescheduleTaskRequest(new DateOnly(2026, 12, 25)));
+        reschedResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var reschedMutation = await reschedResp.Content.ReadFromJsonAsync<TaskMutationResponse>(JsonOptions);
+        reschedMutation!.Task.DueDate.Should().Be(new DateOnly(2026, 12, 25));
+
+        var undoResched = await client.PostAsync($"/api/v1/undo/{reschedMutation.UndoActionId}", null);
+        undoResched.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 5. Complete, check Completed view, and Reopen
+        var complete2 = await client.PostAsync($"/api/v1/tasks/{created.Id}/complete", null);
+        complete2.StatusCode.Should().Be(HttpStatusCode.OK);
+        var completedList = await client.GetFromJsonAsync<List<TaskDto>>("/api/v1/views/completed", JsonOptions);
+        completedList.Should().ContainSingle(t => t.Id == created.Id);
+
+        var reopenResp = await client.PostAsync($"/api/v1/tasks/{created.Id}/reopen", null);
+        reopenResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        var reopened = await reopenResp.Content.ReadFromJsonAsync<TaskDto>(JsonOptions);
+        reopened!.Status.Should().Be(TaskItemStatus.Active);
+
+        // 6. Delete and Undo
         var delResp = await client.DeleteAsync($"/api/v1/tasks/{created.Id}");
         delResp.StatusCode.Should().Be(HttpStatusCode.OK);
         var delDto = await delResp.Content.ReadFromJsonAsync<DeleteTaskResponse>(JsonOptions);
@@ -156,7 +177,7 @@ public sealed class TaskLifecycleIntegrationTests(DoItWebAppFactory factory) : I
         var undoDel = await client.PostAsync($"/api/v1/undo/{delDto!.UndoActionId}", null);
         undoDel.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        // 5. Export JSON round-trip
+        // 7. Export JSON round-trip
         var export = await client.GetFromJsonAsync<DoItExportDto>("/api/v1/export", JsonOptions);
         export.Should().NotBeNull();
         export!.Tasks.Should().ContainSingle(t => t.Id == created.Id);

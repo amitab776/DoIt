@@ -34,8 +34,11 @@ public interface ITaskRepository
 {
     Task<TaskItem?> GetByIdAsync(Guid userId, Guid taskId, CancellationToken ct = default);
     Task<TaskItem?> GetByIdIncludingDeletedAsync(Guid userId, Guid taskId, CancellationToken ct = default);
+    Task<IReadOnlyList<TaskItem>> GetByIdsAsync(Guid userId, IEnumerable<Guid> taskIds, CancellationToken ct = default);
     Task<TaskItem?> GetByClientRequestIdAsync(Guid userId, Guid clientRequestId, CancellationToken ct = default);
     Task<IReadOnlyList<TaskItem>> GetActiveByUserAsync(Guid userId, CancellationToken ct = default);
+    Task<IReadOnlyList<TaskItem>> GetCompletedAsync(Guid userId, int limit, CancellationToken ct = default);
+    Task<int> CountCompletedSinceAsync(Guid userId, DateTimeOffset sinceUtc, CancellationToken ct = default);
     Task<IReadOnlyList<TaskItem>> GetByProjectAsync(Guid userId, Guid projectId, CancellationToken ct = default);
     Task<IReadOnlyList<TaskItem>> GetByLabelAsync(Guid userId, Guid labelId, CancellationToken ct = default);
     Task<IReadOnlyList<TaskItem>> SearchAsync(Guid userId, string query, CancellationToken ct = default);

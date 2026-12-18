@@ -1,5 +1,6 @@
 import type {
   AuthResponse,
+  BulkRescheduleResponse,
   DeleteTaskResponse,
   LabelDto,
   Priority,
@@ -167,6 +168,7 @@ export const api = {
   getToday: () => request<TodayViewResponse>('/api/v1/views/today'),
   getUpcoming: (days = 14) => request<UpcomingViewResponse>(`/api/v1/views/upcoming?days=${days}`),
   getInbox: () => request<TaskDto[]>('/api/v1/views/inbox'),
+  getCompleted: (limit = 50) => request<TaskDto[]>(`/api/v1/views/completed?limit=${limit}`),
   getProjectTasks: (id: string) => request<TaskDto[]>(`/api/v1/projects/${id}/tasks`),
   getLabelTasks: (id: string) => request<TaskDto[]>(`/api/v1/labels/${id}/tasks`),
   searchTasks: (q: string) => request<TaskDto[]>(`/api/v1/tasks/search?q=${encodeURIComponent(q)}`),
@@ -198,6 +200,21 @@ export const api = {
   completeTask: (id: string) =>
     request<TaskMutationResponse>(`/api/v1/tasks/${id}/complete`, { method: 'POST' }),
 
+  reopenTask: (id: string) =>
+    request<TaskDto>(`/api/v1/tasks/${id}/reopen`, { method: 'POST' }),
+
+  rescheduleTask: (id: string, dueDate: string | null, dueTime: string | null = null) =>
+    request<TaskMutationResponse>(`/api/v1/tasks/${id}/reschedule`, {
+      method: 'POST',
+      body: JSON.stringify({ dueDate, dueTime }),
+    }),
+
+  bulkReschedule: (taskIds: string[], newDueDate: string) =>
+    request<BulkRescheduleResponse>('/api/v1/tasks/bulk-reschedule', {
+      method: 'POST',
+      body: JSON.stringify({ taskIds, newDueDate }),
+    }),
+
   deleteTask: (id: string) =>
     request<DeleteTaskResponse>(`/api/v1/tasks/${id}`, { method: 'DELETE' }),
 
@@ -214,6 +231,11 @@ export const api = {
     request<void>(`/api/v1/projects/${id}`, { method: 'DELETE' }),
 
   getLabels: () => request<LabelDto[]>('/api/v1/labels'),
+  createLabel: (name: string, colorHex?: string) =>
+    request<LabelDto>('/api/v1/labels', {
+      method: 'POST',
+      body: JSON.stringify({ name, colorHex }),
+    }),
   deleteLabel: (id: string) =>
     request<void>(`/api/v1/labels/${id}`, { method: 'DELETE' }),
 
