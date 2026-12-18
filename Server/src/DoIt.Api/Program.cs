@@ -9,6 +9,7 @@ using DoIt.Infrastructure;
 using DoIt.Infrastructure.Persistence;
 using DoIt.Infrastructure.Security;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -18,18 +19,17 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Configuration.AddJsonFile("/etc/secrets/appsettings.Production.json", optional: true, reloadOnChange: false);
 
-var connectionString = builder.Configuration.GetConnectionString("Default")
-    ?? "Host=localhost;Port=5433;Database=doit;Username=postgres;Password=postgres";
-
-var jwtOptions = builder.Configuration.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOptions();
-if (string.IsNullOrWhiteSpace(jwtOptions.SigningKey))
+static JwtOptions ResolveJwtOptions(IConfiguration config, IHostEnvironment env)
 {
-    jwtOptions.SigningKey = builder.Environment.IsDevelopment()
-        ? "dev-only-signing-key-change-in-production-at-least-32-chars"
-        : throw new InvalidOperationException("Jwt:SigningKey must be configured in production.");
+    var jwt = config.GetSection("Jwt").Get<JwtOptions>() ?? new JwtOptions();
+    if (string.IsNullOrWhiteSpace(jwt.SigningKey))
+    {
+        jwt.SigningKey = env.IsDevelopment()
+            ? "dev-only-signing-key-change-in-production-at-least-32-chars"
+            : throw new InvalidOperationException("Jwt:SigningKey must be configured in production.");
+    }
+    return jwt;
 }
-
-var authOptions = builder.Configuration.GetSection("Auth").Get<AuthOptions>() ?? new AuthOptions();
 
 builder.Services
     .AddControllers()
@@ -41,23 +41,33 @@ builder.Services
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 
-builder.Services.AddApplication(authOptions);
-builder.Services.AddInfrastructure(connectionString, jwtOptions);
+builder.Services.AddApplication(sp =>
+    sp.GetRequiredService<IConfiguration>().GetSection("Auth").Get<AuthOptions>() ?? new AuthOptions());
+
+builder.Services.AddInfrastructure(
+    sp => sp.GetRequiredService<IConfiguration>().GetConnectionString("Default")
+        ?? "Host=localhost;Port=5433;Database=doit;Username=postgres;Password=postgres",
+    sp => ResolveJwtOptions(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IHostEnvironment>()));
 
 JwtSecurityTokenHandler.DefaultMapInboundClaims = false;
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
+    .AddJwtBearer();
+
+builder.Services
+    .AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+    .Configure<IConfiguration, IHostEnvironment>((options, config, env) =>
     {
+        var jwt = ResolveJwtOptions(config, env);
         options.MapInboundClaims = false;
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
-            ValidIssuer = jwtOptions.Issuer,
+            ValidIssuer = jwt.Issuer,
             ValidateAudience = true,
-            ValidAudience = jwtOptions.Audience,
+            ValidAudience = jwt.Audience,
             ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.SigningKey)),
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwt.SigningKey)),
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromSeconds(30)
         };
@@ -65,21 +75,24 @@ builder.Services
 
 builder.Services.AddAuthorization();
 
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("DoItCors", policy =>
+builder.Services.AddCors();
+builder.Services
+    .AddOptions<CorsOptions>()
+    .Configure<IConfiguration, IHostEnvironment>((options, config, env) =>
     {
-        if (allowedOrigins.Length > 0)
+        var allowedOrigins = config.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+        options.AddPolicy("DoItCors", policy =>
         {
-            policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials();
-        }
-        else if (builder.Environment.IsDevelopment())
-        {
-            policy.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod().AllowCredentials();
-        }
+            if (allowedOrigins.Length > 0)
+            {
+                policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials();
+            }
+            else if (env.IsDevelopment())
+            {
+                policy.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod().AllowCredentials();
+            }
+        });
     });
-});
 
 builder.Services.AddRateLimiter(options =>
 {
