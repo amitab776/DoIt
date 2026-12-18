@@ -49,4 +49,4 @@ DoIt/
 
 1. **Database (Neon):** Create a free PostgreSQL 16 database and copy the `postgresql://...` connection string (the backend normalizes Neon URIs automatically).
 2. **Backend (Render):** Create a Docker Web Service using the public Git URL (or a prebuilt GHCR/Docker image) with Dockerfile Path `Server/Dockerfile`, Root Directory blank, Health Check `/api/v1/health/live`, and set `ConnectionStrings__Default` + `Jwt__SigningKey` as secrets.
-3. **Frontend + Same-Origin Proxy (Cloudflare Pages):** Deploy via Wrangler Direct Upload from `Client/` (`npm run build` then `npx wrangler pages deploy dist --project-name=doit`) and set `API_ORIGIN` to your Render URL so `Client/functions/api/[[path]].ts` proxies `/api/*` on the same origin.
+3. **Frontend + Same-Origin Proxy (Cloudflare Pages):** Build `Client/` (`npm run build` -> outputs `dist/` including `_worker.js`), upload `dist/` via Dashboard drag-and-drop or CI (`wrangler-action`), and set `API_ORIGIN` to your Render URL in Cloudflare Pages **Settings -> Variables and Secrets** so `/api/*` proxies on the same origin.

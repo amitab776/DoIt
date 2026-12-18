@@ -10,20 +10,21 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
-        string connectionString,
-        JwtOptions jwtOptions)
+        Func<IServiceProvider, string> resolveConnectionString,
+        Func<IServiceProvider, JwtOptions> resolveJwtOptions)
     {
         services.AddSingleton(TimeProvider.System);
-        services.AddSingleton(jwtOptions);
+        services.AddSingleton(resolveJwtOptions);
 
-        var normalizedConnectionString = PostgresConnectionStringHelper.Normalize(connectionString);
-
-        services.AddDbContext<DoItDbContext>(options =>
+        services.AddDbContext<DoItDbContext>((sp, options) =>
+        {
+            var normalizedConnectionString = PostgresConnectionStringHelper.Normalize(resolveConnectionString(sp));
             options.UseNpgsql(normalizedConnectionString, npgsql =>
             {
                 npgsql.MigrationsAssembly(typeof(DoItDbContext).Assembly.FullName);
                 npgsql.EnableRetryOnFailure(maxRetryCount: 3, maxRetryDelay: TimeSpan.FromSeconds(5), errorCodesToAdd: null);
-            }));
+            });
+        });
 
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         services.AddScoped<IUserRepository, UserRepository>();

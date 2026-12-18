@@ -7,9 +7,11 @@ namespace DoIt.Application;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddApplication(this IServiceCollection services, AuthOptions? authOptions = null)
+    public static IServiceCollection AddApplication(
+        this IServiceCollection services,
+        Func<IServiceProvider, AuthOptions>? resolveAuthOptions = null)
     {
-        services.AddSingleton(authOptions ?? new AuthOptions());
+        services.AddSingleton(sp => resolveAuthOptions?.Invoke(sp) ?? new AuthOptions());
 
         // Strategy implementations for Recurrence
         services.AddSingleton<IRecurrenceStrategy, DailyRecurrenceStrategy>();

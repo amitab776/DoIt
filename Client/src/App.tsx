@@ -46,10 +46,30 @@ interface UndoToastState {
   label: string;
 }
 
+const USER_HINT_KEY = 'doit_user_hint';
+
+function loadUserHint(): UserDto | null {
+  try {
+    const raw = localStorage.getItem(USER_HINT_KEY);
+    return raw ? (JSON.parse(raw) as UserDto) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveUserHint(user: UserDto | null) {
+  try {
+    if (user) localStorage.setItem(USER_HINT_KEY, JSON.stringify(user));
+    else localStorage.removeItem(USER_HINT_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function App() {
   const queryClient = useQueryClient();
-  const [user, setUser] = useState<UserDto | null>(null);
-  const [authChecked, setAuthChecked] = useState(false);
+  const [user, setUser] = useState<UserDto | null>(() => loadUserHint());
+  const [sessionReady, setSessionReady] = useState(false);
   const [view, setView] = useState<ActiveView>({ kind: 'today' });
   const [searchQuery, setSearchQuery] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -75,9 +95,22 @@ export function App() {
     registerWakeListener(setWakingServer);
     void api.wakeHealth();
     void loadSnapshot<TodayViewResponse>('today').then(setCachedToday);
+
+    const hasHint = Boolean(loadUserHint());
+    if (!hasHint) {
+      return;
+    }
+
     void api.tryRestoreSession().then((res) => {
-      if (res) setUser(res.user);
-      setAuthChecked(true);
+      if (res) {
+        setUser(res.user);
+        saveUserHint(res.user);
+        setSessionReady(true);
+      } else {
+        setUser(null);
+        saveUserHint(null);
+        setSessionReady(false);
+      }
     });
   }, []);
 
@@ -87,7 +120,7 @@ export function App() {
 
   // Flush queued offline Quick Adds when online
   const flushOutbox = useCallback(async () => {
-    if (!user) return;
+    if (!user || !sessionReady) return;
     const queued = await listQueuedQuickAdds();
     if (queued.length === 0) return;
     for (const item of queued) {
@@ -127,6 +160,8 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const queriesEnabled = Boolean(user) && sessionReady;
+
   const todayQuery = useQuery({
     queryKey: ['views', 'today'],
     queryFn: async () => {
@@ -134,50 +169,50 @@ export function App() {
       void saveSnapshot('today', data);
       return data;
     },
-    enabled: Boolean(user),
+    enabled: queriesEnabled,
     placeholderData: cachedToday,
   });
 
   const upcomingQuery = useQuery({
     queryKey: ['views', 'upcoming'],
     queryFn: () => api.getUpcoming(14),
-    enabled: Boolean(user) && view.kind === 'upcoming',
+    enabled: queriesEnabled && view.kind === 'upcoming',
   });
 
   const inboxQuery = useQuery({
     queryKey: ['views', 'inbox'],
     queryFn: () => api.getInbox(),
-    enabled: Boolean(user) && view.kind === 'inbox',
+    enabled: queriesEnabled && view.kind === 'inbox',
   });
 
   const projectTasksQuery = useQuery({
     queryKey: ['views', 'project', view.kind === 'project' ? view.id : null],
     queryFn: () => api.getProjectTasks((view as { kind: 'project'; id: string }).id),
-    enabled: Boolean(user) && view.kind === 'project',
+    enabled: queriesEnabled && view.kind === 'project',
   });
 
   const labelTasksQuery = useQuery({
     queryKey: ['views', 'label', view.kind === 'label' ? view.id : null],
     queryFn: () => api.getLabelTasks((view as { kind: 'label'; id: string }).id),
-    enabled: Boolean(user) && view.kind === 'label',
+    enabled: queriesEnabled && view.kind === 'label',
   });
 
   const searchQueryRes = useQuery({
     queryKey: ['views', 'search', searchQuery],
     queryFn: () => api.searchTasks(searchQuery),
-    enabled: Boolean(user) && view.kind === 'search' && searchQuery.trim().length > 0,
+    enabled: queriesEnabled && view.kind === 'search' && searchQuery.trim().length > 0,
   });
 
   const projectsQuery = useQuery({
     queryKey: ['projects'],
     queryFn: () => api.getProjects(),
-    enabled: Boolean(user),
+    enabled: queriesEnabled,
   });
 
   const labelsQuery = useQuery({
     queryKey: ['labels'],
     queryFn: () => api.getLabels(),
-    enabled: Boolean(user),
+    enabled: queriesEnabled,
   });
 
   function showUndo(actionId: string, label: string) {
@@ -226,15 +261,9 @@ export function App() {
 
   function handleAuthenticated(auth: AuthResponse) {
     setUser(auth.user);
+    saveUserHint(auth.user);
+    setSessionReady(true);
     void invalidateAll();
-  }
-
-  if (!authChecked) {
-    return (
-      <div className="auth-wrap">
-        <span className="status-pill">Loading DoIt...</span>
-      </div>
-    );
   }
 
   if (!user) {
@@ -572,6 +601,8 @@ export function App() {
               onImported={invalidateAll}
               onLogout={async () => {
                 await api.logout();
+                saveUserHint(null);
+                setSessionReady(false);
                 setUser(null);
               }}
             />

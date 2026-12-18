@@ -31,6 +31,7 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+          globIgnores: ['**/_worker.js'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api/],
         },

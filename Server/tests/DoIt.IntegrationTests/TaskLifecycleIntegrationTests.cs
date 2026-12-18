@@ -9,24 +9,70 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Npgsql;
 using Testcontainers.PostgreSql;
 
 namespace DoIt.IntegrationTests;
 
 public sealed class DoItWebAppFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder()
-        .WithImage("postgres:16-alpine")
-        .WithDatabase("doit_test")
-        .WithUsername("postgres")
-        .WithPassword("postgres")
-        .Build();
+    private PostgreSqlContainer? _postgres;
+    private string? _externalAdminConnectionString;
+    private string? _externalTestDbName;
+    private bool _createdExternalDb;
+    private string _connectionString = string.Empty;
 
-    public async Task InitializeAsync() => await _postgres.StartAsync();
+    public async Task InitializeAsync()
+    {
+        var externalCs = Environment.GetEnvironmentVariable("DOIT_TEST_POSTGRES");
+        if (!string.IsNullOrWhiteSpace(externalCs))
+        {
+            _externalAdminConnectionString = externalCs;
+            _externalTestDbName = $"doit_it_{Guid.NewGuid():N}";
+
+            await using var adminConn = new NpgsqlConnection(externalCs);
+            await adminConn.OpenAsync();
+            await using (var cmd = new NpgsqlCommand($"CREATE DATABASE \"{_externalTestDbName}\"", adminConn))
+            {
+                await cmd.ExecuteNonQueryAsync();
+            }
+            _createdExternalDb = true;
+
+            var csBuilder = new NpgsqlConnectionStringBuilder(externalCs) { Database = _externalTestDbName };
+            _connectionString = csBuilder.ConnectionString;
+            return;
+        }
+
+        _postgres = new PostgreSqlBuilder()
+            .WithImage("postgres:16-alpine")
+            .WithDatabase("doit_test")
+            .WithUsername("postgres")
+            .WithPassword("postgres")
+            .Build();
+
+        await _postgres.StartAsync();
+        _connectionString = _postgres.GetConnectionString();
+    }
 
     public new async Task DisposeAsync()
     {
-        await _postgres.DisposeAsync();
+        if (_postgres is not null)
+        {
+            await _postgres.DisposeAsync();
+        }
+        else if (_createdExternalDb && _externalAdminConnectionString is not null && _externalTestDbName is not null)
+        {
+            NpgsqlConnection.ClearAllPools();
+            await using var adminConn = new NpgsqlConnection(_externalAdminConnectionString);
+            await adminConn.OpenAsync();
+            await using var terminate = new NpgsqlCommand(
+                $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{_externalTestDbName}' AND pid <> pg_backend_pid()",
+                adminConn);
+            await terminate.ExecuteNonQueryAsync();
+            await using var drop = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{_externalTestDbName}\"", adminConn);
+            await drop.ExecuteNonQueryAsync();
+        }
+
         await base.DisposeAsync();
     }
 
@@ -37,7 +83,7 @@ public sealed class DoItWebAppFactory : WebApplicationFactory<Program>, IAsyncLi
         {
             config.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["ConnectionStrings:Default"] = _postgres.GetConnectionString(),
+                ["ConnectionStrings:Default"] = _connectionString,
                 ["Jwt:SigningKey"] = "integration-test-signing-key-at-least-32-chars",
                 ["Auth:AllowRegistration"] = "false",
                 ["Auth:AllowInitialSetup"] = "true",
