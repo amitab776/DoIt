@@ -61,6 +61,15 @@ public sealed record UpdateTaskRequest(
     TimeOnly? DueTime,
     RecurrenceRule? RecurrenceRule);
 
+public sealed record RescheduleTaskRequest(DateOnly? DueDate, TimeOnly? DueTime = null);
+
+public sealed record BulkRescheduleRequest(IReadOnlyList<Guid> TaskIds, DateOnly NewDueDate);
+
+public sealed record BulkRescheduleResponse(
+    IReadOnlyList<TaskDto> Tasks,
+    Guid UndoActionId,
+    DateTimeOffset UndoExpiresAtUtc);
+
 public sealed record TaskMutationResponse(
     TaskDto Task,
     Guid? UndoActionId,
@@ -74,7 +83,8 @@ public sealed record DeleteTaskResponse(
 public sealed record TodayViewResponse(
     DateOnly LocalToday,
     IReadOnlyList<TaskDto> Overdue,
-    IReadOnlyList<TaskDto> Today);
+    IReadOnlyList<TaskDto> Today,
+    int CompletedTodayCount = 0);
 
 public sealed record UpcomingDayGroup(DateOnly Date, IReadOnlyList<TaskDto> Tasks);
 

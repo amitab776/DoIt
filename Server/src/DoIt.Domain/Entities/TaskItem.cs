@@ -127,6 +127,25 @@ public sealed class TaskItem
         UpdatedAtUtc = nowUtc;
     }
 
+    public void Reopen(DateTimeOffset nowUtc)
+    {
+        if (DeletedAtUtc is not null)
+            throw new ValidationDomainException("Cannot reopen a deleted task.");
+
+        Status = TaskItemStatus.Active;
+        CompletedAtUtc = null;
+        UpdatedAtUtc = nowUtc;
+    }
+
+    public void Reschedule(DateOnly? dueDate, TimeOnly? dueTime, string timeZoneId, DateTimeOffset nowUtc)
+    {
+        if (DeletedAtUtc is not null)
+            throw new ValidationDomainException("Cannot reschedule a deleted task.");
+
+        ApplySchedule(dueDate, dueTime, timeZoneId);
+        UpdatedAtUtc = nowUtc;
+    }
+
     public void Restore(
         TaskItemStatus status,
         DateOnly? dueDate,

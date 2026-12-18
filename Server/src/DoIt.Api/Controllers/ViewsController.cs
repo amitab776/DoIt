@@ -20,4 +20,8 @@ public sealed class ViewsController(TaskService tasks) : ApiControllerBase
     [HttpGet("inbox")]
     public async Task<ActionResult<IReadOnlyList<TaskDto>>> Inbox(CancellationToken ct) =>
         Ok(await tasks.GetInboxAsync(CurrentUserId, ct));
+
+    [HttpGet("completed")]
+    public async Task<ActionResult<IReadOnlyList<TaskDto>>> Completed([FromQuery] int? limit, CancellationToken ct) =>
+        Ok(await tasks.GetCompletedAsync(CurrentUserId, limit ?? 50, ct));
 }

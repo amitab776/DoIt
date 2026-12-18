@@ -129,4 +129,33 @@ public sealed class RecurrenceAndTimeTests
         task.DueTime.Should().Be(new TimeOnly(8, 0));
         task.CompletedAtUtc.Should().BeNull();
     }
+
+    [Fact]
+    public void RescheduleAndReopen_UpdateScheduleAndStatusCleanly()
+    {
+        var now = DateTimeOffset.Parse("2026-12-18T10:00:00Z");
+        var task = new TaskItem(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "File taxes",
+            null,
+            Priority.P2,
+            new DateOnly(2026, 12, 18),
+            new TimeOnly(15, 0),
+            "Asia/Kolkata",
+            null,
+            now);
+
+        task.Reschedule(new DateOnly(2026, 12, 19), task.DueTime, "Asia/Kolkata", now.AddMinutes(5));
+        task.DueDate.Should().Be(new DateOnly(2026, 12, 19));
+        task.DueTime.Should().Be(new TimeOnly(15, 0));
+
+        task.Complete(new DateOnly(2026, 12, 19), _calculator, now.AddMinutes(10));
+        task.Status.Should().Be(TaskItemStatus.Completed);
+
+        task.Reopen(now.AddMinutes(15));
+        task.Status.Should().Be(TaskItemStatus.Active);
+        task.CompletedAtUtc.Should().BeNull();
+    }
 }

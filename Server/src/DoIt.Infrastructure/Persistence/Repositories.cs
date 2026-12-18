@@ -120,6 +120,16 @@ public sealed class TaskRepository(DoItDbContext db) : ITaskRepository
     public Task<TaskItem?> GetByIdIncludingDeletedAsync(Guid userId, Guid taskId, CancellationToken ct = default) =>
         db.Tasks.IgnoreQueryFilters().Include(t => t.TaskLabels).FirstOrDefaultAsync(t => t.UserId == userId && t.Id == taskId, ct);
 
+    public async Task<IReadOnlyList<TaskItem>> GetByIdsAsync(Guid userId, IEnumerable<Guid> taskIds, CancellationToken ct = default)
+    {
+        var ids = taskIds.Distinct().ToArray();
+        if (ids.Length == 0) return [];
+        return await db.Tasks
+            .Include(t => t.TaskLabels)
+            .Where(t => t.UserId == userId && ids.Contains(t.Id))
+            .ToListAsync(ct);
+    }
+
     public Task<TaskItem?> GetByClientRequestIdAsync(Guid userId, Guid clientRequestId, CancellationToken ct = default) =>
         db.Tasks.Include(t => t.TaskLabels).FirstOrDefaultAsync(t => t.UserId == userId && t.ClientRequestId == clientRequestId, ct);
 
@@ -128,6 +138,19 @@ public sealed class TaskRepository(DoItDbContext db) : ITaskRepository
             .Include(t => t.TaskLabels)
             .Where(t => t.UserId == userId && t.Status == TaskItemStatus.Active)
             .ToListAsync(ct);
+
+    public async Task<IReadOnlyList<TaskItem>> GetCompletedAsync(Guid userId, int limit, CancellationToken ct = default) =>
+        await db.Tasks
+            .Include(t => t.TaskLabels)
+            .Where(t => t.UserId == userId && t.Status == TaskItemStatus.Completed)
+            .OrderByDescending(t => t.CompletedAtUtc)
+            .Take(limit)
+            .ToListAsync(ct);
+
+    public Task<int> CountCompletedSinceAsync(Guid userId, DateTimeOffset sinceUtc, CancellationToken ct = default) =>
+        db.Tasks.CountAsync(
+            t => t.UserId == userId && t.Status == TaskItemStatus.Completed && t.CompletedAtUtc >= sinceUtc,
+            ct);
 
     public async Task<IReadOnlyList<TaskItem>> GetByProjectAsync(Guid userId, Guid projectId, CancellationToken ct = default) =>
         await db.Tasks
